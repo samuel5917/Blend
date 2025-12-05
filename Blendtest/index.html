@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alocação Interativa - Bancos & Máquinas (Corrigido)</title>
+<style>
+  :root{ --bg1:#081226; --bg2:#0f1b33; --muted:#98a8bf }
+  *{box-sizing:border-box;font-family:Inter,system-ui,Arial,sans-serif}
+  body{margin:0;background:linear-gradient(180deg,var(--bg1),var(--bg2));color:#e7f0ff;padding:18px}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:14px;border-radius:12px}
+  .layout{display:grid;grid-template-columns:320px 1fr;gap:14px}
+  .machines{height:560px;overflow:auto;padding:10px}
+  .machine{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;margin-bottom:8px;cursor:grab}
+  .ico{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+  .visibleBanks{display:flex;gap:10px}
+  .bankCard{flex:1;min-width:0;padding:12px;border-radius:12px}
+  .dropzone{min-height:120px;padding:8px;border-radius:8px;border:1px dashed rgba(255,255,255,0.03);overflow:auto}
+  .placed{display:flex;align-items:center;gap:8px;padding:8px;border-radius:8px;margin-bottom:6px}
+  .maintenance{background:linear-gradient(135deg,#ff7ab6,#ef4444);color:#061226;border-radius:12px;padding:8px}
+  .boardTable{width:100%;border-collapse:collapse;margin-bottom:8px}
+  .boardTable th,.boardTable td{border:1px solid rgba(255,255,255,0.04);padding:6px;text-align:center;background:rgba(255,255,255,0.05)}
+  .smallBtn{background:#0b2a3e;border:1px solid rgba(255,255,255,0.03);padding:6px 8px;border-radius:8px;color:var(--muted);cursor:pointer}
+  .reportBox{background:#fff59d;color:#081226;padding:8px;border-radius:6px;margin-top:10px;display:inline-block}
+  .modalOverlay{position:fixed;left:0;top:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:none;align-items:center;justify-content:center;z-index:9999}
+  .modal{background:#0f2740;padding:16px;border-radius:10px;min-width:320px;max-width:900px;color:#eaf3ff}
+  @media(max-width:980px){.layout{grid-template-columns:1fr}.visibleBanks{flex-direction:column}}
+  /* Ajuste de opacidade dos inputs (TODOS os campos de texto) */
+  .boardTable input, .boardTable td input[type="number"],
+  input[type="number"],
+  input[type="text"]{
+    background: rgba(255,255,255,0.12) !important;
+    color:#e7f0ff !important;
+    border:1px solid rgba(255,255,255,0.15) !important;
+    padding:4px;
+    border-radius:6px;
+  }
+</style>
+</head>
+<body>
+<header style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+  <div style="width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#60a5fa,#7c3aed);display:flex;align-items:center;justify-content:center;font-weight:800;color:#022">MSA
+</div>
+  <div style="flex:1">
+    <h1 style="margin:0;font-size:20px">Alocação Interativa - Bancos & Máquinas</h1>
+    <div style="color:var(--muted);font-size:13px">Arraste máquinas para os bancos. Estado salvo automaticamente no seu navegador.</div>
+  </div>
+  <!-- MENU DE VERSÕES -->
+  <div style="min-width:220px">
+    <label style="font-size:13px;color:var(--muted)">Versões Salvas</label>
+    <div style="display:flex;gap:6px;margin-top:4px">
+      <button id="btnSalvarVersao" class="smallBtn">Salvar Versão</button>
+      <button id="btnCarregarVersao" class="smallBtn">Carregar</button>
+    </div>
+    <select id="listaVersoes" size="4" style="width:100%;margin-top:6px;background:#061426;color:#eaf3ff;border-radius:6px;border:1px solid rgba(255,255,255,0.05)"></select>
+  </div>
+</header>
+
+<!-- MENU LATERAL DE VERSÕES -->
+<div id="menuLateral" style="position:fixed;top:0;left:0;width:42px;height:100vh;background:#0a1220;transition:width .25s;border-right:1px solid rgba(255,255,255,0.1);z-index:9999;overflow:hidden"> 
+  <div id="iconMenu" style="width:42px;height:42px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:22px;color:#d1e2ff;border-bottom:1px solid rgba(255,255,255,0.05)">☰</div>
+  <div style="padding:10px;color:#e7f0ff;font-size:13px">
+    <b>Versões Salvas</b>
+    <div style="margin-top:8px;display:flex;gap:6px">
+      <button id="btnSalvarVersao2" class="smallBtn">Salvar</button>
+      <button id="btnCarregarVersao2" class="smallBtn">Carregar</button>
+    </div>
+    <button id="btnExcluirVersao" class="smallBtn" style="margin-top:6px;background:#e53935">Excluir</button>
+    <select id="listaVersoes2" size="10" style="width:100%;margin-top:8px;background:#061426;color:#eaf3ff;border-radius:6px;border:1px solid rgba(255,255,255,0.05)"></select>
+  </div>
+</div>
+<script>
+const menuLat = document.getElementById('menuLateral');
+menuLat.onmouseenter = ()=> menuLat.style.width = '260px';
+menuLat.onmouseleave = ()=> menuLat.style.width = '42px';
+
+document.getElementById('btnSalvarVersao2').onclick = ()=> btnSalvarVersao.onclick();
+document.getElementById('btnCarregarVersao2').onclick = ()=> btnCarregarVersao.onclick();
+document.getElementById('btnExcluirVersao').onclick = ()=>{
+  const sel = document.getElementById('listaVersoes2').value;
+  if(!sel){ alert('Selecione uma versão para excluir.'); return; }
+  const all = JSON.parse(localStorage.getItem('alloc_versions')||'[]');
+  const novo = all.filter(v=>String(v.timestamp)!==String(sel));
+  localStorage.setItem('alloc_versions', JSON.stringify(novo));
+  loadVersionList();
+  alert('Versão excluída.');
+};
+
+function syncLists(){
+  const l1=document.getElementById('listaVersoes');
+  const l2=document.getElementById('listaVersoes2');
+  if(!l1||!l2) return;
+  l2.innerHTML = l1.innerHTML;
+}
+setInterval(syncLists,500);
+</script>
+
+<div class="layout">
+  <div class="card machines">
+    <div class="groupTitle">Escavadeiras</div>
+    <div class="machine" draggable="true" data-id="EH01" data-type="esc"><div class="ico">🟦</div><div class="name">EH01</div></div>
+    <div class="machine" draggable="true" data-id="EH04" data-type="esc"><div class="ico">🟦</div><div class="name">EH04</div></div>
+    <div class="machine" draggable="true" data-id="EH05" data-type="esc"><div class="ico">🟦</div><div class="name">EH05</div></div>
+    <div class="machine" draggable="true" data-id="EH08" data-type="esc"><div class="ico">🟦</div><div class="name">EH08</div></div>
+
+    <div class="groupTitle">Pás Carregadeiras</div>
+    <div class="machine" draggable="true" data-id="PC201" data-type="pc"><div class="ico">🟨</div><div class="name">PC201</div></div>
+    <div class="machine" draggable="true" data-id="PC203" data-type="pc"><div class="ico">🟨</div><div class="name">PC203</div></div>
+    <div class="machine" draggable="true" data-id="PC204" data-type="pc"><div class="ico">🟨</div><div class="name">PC204</div></div>
+    <div class="machine" draggable="true" data-id="PC205" data-type="pc"><div class="ico">🟨</div><div class="name">PC205</div></div>
+
+    <div class="groupTitle">Rompedores</div>
+    <div class="machine" draggable="true" data-id="RP02" data-type="rp"><div class="ico">🔨</div><div class="name">RP02</div></div>
+    <div class="machine" draggable="true" data-id="RP03" data-type="rp"><div class="ico">🔨</div><div class="name">RP03</div></div>
+
+    <div class="groupTitle">Caminhões Basculantes</div>
+    <div class="machine" draggable="true" data-id="CB001" data-type="cb"><div class="ico">🚚</div><div class="name">CB001</div></div>
+    <div class="machine" draggable="true" data-id="CB1049" data-type="cb"><div class="ico">🚚</div><div class="name">CB1049</div></div>
+    <div class="machine" draggable="true" data-id="CB1050" data-type="cb"><div class="ico">🚚</div><div class="name">CB1050</div></div>
+    <div class="machine" draggable="true" data-id="CB1052" data-type="cb"><div class="ico">🚚</div><div class="name">CB1052</div></div>
+    <div class="machine" draggable="true" data-id="CB1073" data-type="cb"><div class="ico">🚚</div><div class="name">CB1073</div></div>
+    <div class="machine" draggable="true" data-id="CB1083" data-type="cb"><div class="ico">🚚</div><div class="name">CB1083</div></div>
+    <div class="machine" draggable="true" data-id="CB1129" data-type="cb"><div class="ico">🚚</div><div class="name">CB1129</div></div>
+    <div class="machine" draggable="true" data-id="CB1138" data-type="cb"><div class="ico">🚚</div><div class="name">CB1138</div></div>
+    <div class="machine" draggable="true" data-id="CB2006" data-type="cb"><div class="ico">🚚</div><div class="name">CB2006</div></div>
+
+    <div style="height:20px"></div>
+    <div style="color:var(--muted);font-size:13px">Dica: arraste um item para um banco. Para devolver, arraste-o de volta ao Painel de Máquinas.</div>
+  </div>
+
+  <div class="card banksArea">
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+      <div style="flex:1">
+        <label style="font-size:13px;color:var(--muted)">Escolha até 5 bancos visíveis</label>
+        <div style="margin-top:6px">
+          <select id="bankPicker" size="6" multiple style="width:100%;max-width:430px;min-height:120px"></select>
+        </div>
+      </div>
+      <div style="width:260px">
+        <label style="font-size:13px;color:var(--muted)">Ações</label>
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <button id="applyBanks" class="smallBtn">Aplicar</button>
+          <button id="showAll" class="smallBtn">Selecionar Padrão</button>
+        </div>
+        <div style="margin-top:10px;color:var(--muted);font-size:13px">Banco MANUTENÇÃO é fixo (apenas alocação).</div>
+      </div>
+    </div>
+
+    <div class="visibleBanks" id="visibleBanksContainer"></div>
+
+    <div class="board card" id="managementBoard">
+      <h3>Quadro de Gestão (6 Bancos × 7 CBs)</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <label style="font-size:13px;color:var(--muted)">Cabeçalhos CBs (edite):</label>
+        <input id="cbH1" placeholder="CB-1" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff">
+        <input id="cbH2" placeholder="CB-2" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff">
+        <input id="cbH3" placeholder="CB-3" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff">
+        <input id="cbH4" placeholder="CB-4" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff">
+        <input id="cbH5" placeholder="CB-5" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff">
+        <input id="cbH6" placeholder="CB-6" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff">
+        <input id="cbH7" placeholder="CB-7" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff">
+      </div>
+
+      <table class="boardTable" id="boardTable">
+        <thead>
+          <tr>
+            <th>Banco</th>
+            <th>Previsto</th>
+            <th id="h1">CB-001</th><th id="h2">CB-1050</th><th id="h3">CB-1073</th><th id="h4">CB-1083</th><th id="h5">CB-1129</th><th id="h6">CB-1138</th><th id="h7">CB-2006</th>
+            <th>Total</th><th>% Realizada</th><th>Falta</th><th>Limpar</th>
+          </tr>
+        </thead>
+        <tbody id="boardBody"></tbody>
+      </table>
+
+      <div style="display:flex;gap:10px;align-items:center">
+        <button id="clearBoard" class="smallBtn">Limpar Tudo</button>
+        <button id="saveBoard" class="smallBtn">Salvar Quadro</button>
+        <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+          <div style="background:rgba(255,255,255,0.02);padding:8px;border-radius:8px"><div style="font-size:12px;color:var(--muted)">Total Viagens (Board)</div><div id="boardTotal" style="font-weight:700">0</div></div>
+          <div style="background:rgba(255,255,255,0.02);padding:8px;border-radius:8px"><div style="font-size:12px;color:var(--muted)">Última ação</div><div id="lastAction" style="font-weight:700">—</div></div>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label style="font-size:13px;color:var(--muted)">Média CB001</label>
+        <input id="mediaCB001" type="number" step="0.01" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff;width:120px" value="0">
+        <label style="font-size:13px;color:var(--muted)">Média Geral</label>
+        <input id="mediaGeral" type="number" step="0.01" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff;width:120px" value="0">
+        <label style="font-size:13px;color:var(--muted)">Pesagens</label>
+        <input id="qPesagens" type="number" step="1" style="padding:6px;border-radius:6px;background:#061426;border:1px solid rgba(255,255,255,0.03);color:#eaf3ff;width:100px" value="0">
+        <button id="btnGerarGraf" class="smallBtn">Gerar Gráfico de Viagens por Banco</button>
+      </div>
+
+      <div id="relatorioSimplificado" class="reportBox">
+        <div style="font-size:12px;color:#081226;font-weight:700;margin-bottom:6px">Resultados</div>
+        <div style="display:flex;justify-content:space-between;padding:4px 8px;font-weight:700"><div>Massa Movimentada</div><div id="massaMov">0</div></div>
+        <div style="display:flex;justify-content:space-between;padding:4px 8px;font-weight:700"><div>Percentual de Pesagens</div><div id="percPes">0%</div></div>
+      </div>
+
+      <div style="margin-top:8px;font-size:13px;color:var(--muted)">Modo de registro: clique em uma célula para somar +1; ou edite o número diretamente. O total e % são calculados automaticamente.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal para gráfico -->
+<div id="modal" class="modalOverlay"><div class="modal"><div style="display:flex;justify-content:space-between;align-items:center"><h4>Viagens por Banco</h4><button id="closeModal" class="smallBtn">Fechar</button></div><canvas id="pieChart" style="max-width:100%;height:320px;margin-top:10px"></canvas></div></div>
+
+<!-- Modal Relatório Completo -->
+<div id="modalRelatorio" class="modalOverlay"><div class="modal"><div style="display:flex;justify-content:space-between;align-items:center"><h4>Relatório Completo</h4><button id="closeRelatorio" class="smallBtn">Fechar</button></div><div id="conteudoRelatorio" style="max-height:400px;overflow:auto;padding:10px;background:#0d1f33;border-radius:8px;margin-top:10px"></div></div></div>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+/* ---------- Dados iniciais ---------- */
+const allBanks = [];
+for(let b=990;b<=1130;b+=10){ if(b===1030){ allBanks.push('1030 O'); allBanks.push('1030 L'); } else allBanks.push(String(b)); }
+const maintenanceName = 'MANUTENÇÃO';
+
+/* ---------- DOM refs ---------- */
+const bankPicker = document.getElementById('bankPicker');
+const applyBanks = document.getElementById('applyBanks');
+const showAll = document.getElementById('showAll');
+const visibleBanksContainer = document.getElementById('visibleBanksContainer');
+const boardBody = document.getElementById('boardBody');
+const boardTotalEl = document.getElementById('boardTotal');
+const lastActionEl = document.getElementById('lastAction');
+const clearBoardBtn = document.getElementById('clearBoard');
+const saveBoardBtn = document.getElementById('saveBoard');
+const cbHeadersInputs = [document.getElementById('cbH1'),document.getElementById('cbH2'),document.getElementById('cbH3'),document.getElementById('cbH4'),document.getElementById('cbH5'),document.getElementById('cbH6'),document.getElementById('cbH7')];
+const headerElems = [document.getElementById('h1'),document.getElementById('h2'),document.getElementById('h3'),document.getElementById('h4'),document.getElementById('h5'),document.getElementById('h6'),document.getElementById('h7')];
+
+const mediaCB001Inp = document.getElementById('mediaCB001');
+const mediaGeralInp = document.getElementById('mediaGeral');
+const qPesagensInp = document.getElementById('qPesagens');
+const massaMovEl = document.getElementById('massaMov');
+const percPesEl = document.getElementById('percPes');
+const btnGerarGraf = document.getElementById('btnGerarGraf');
+const modal = document.getElementById('modal');
+const closeModal = document.getElementById('closeModal');
+const modalRel = document.getElementById('modalRelatorio');
+const closeRel = document.getElementById('closeRelatorio');
+let pieChart = null;
+
+/* ---------- State ---------- */
+let state = {
+  positions: {},
+  visibleBanks: [],
+  board: {}, // bank -> [7 numbers]
+  boardPrevisto: {}, // bank -> number
+  cbHeaders: ['CB-1','CB-2','CB-3','CB-4','CB-5','CB-6','CB-7'],
+  mediaCB001: 0,
+  mediaGeral: 0,
+  qPesagens: 0
+};
+
+/* ---------- init pick list ---------- */
+function initBankPicker(){ bankPicker.innerHTML=''; allBanks.forEach(b=>{ const opt=document.createElement('option'); opt.value=b; opt.textContent=b; bankPicker.appendChild(opt); }); }
+initBankPicker();
+
+/* ---------- load/save localStorage ---------- */
+function loadState(){
+  try{
+    const raw = localStorage.getItem('alloc_state_v1');
+    if(raw){
+      const parsed = JSON.parse(raw);
+      // merge so new keys exist
+      state = Object.assign(state, parsed);
+      state.board = state.board || {};
+      state.boardPrevisto = state.boardPrevisto || {};
+      state.visibleBanks = state.visibleBanks && state.visibleBanks.length? state.visibleBanks : allBanks.slice(0,5);
+      state.positions = state.positions || {};
+      // load media/pesagens into inputs
+      mediaCB001Inp.value = state.mediaCB001 || 0;
+      mediaGeralInp.value = state.mediaGeral || 0;
+      qPesagensInp.value = state.qPesagens || 0;
+      ensureBoardRows();
+    } else {
+      state.visibleBanks = allBanks.slice(0,5);
+      state.positions = {};
+      state.board = {};
+      state.boardPrevisto = {};
+      ensureBoardRows();
+      saveState();
+    }
+  }catch(e){ console.error('loadState error', e); }
+}
+
+function saveState(){
+  try{ localStorage.setItem('alloc_state_v1', JSON.stringify(state)); }catch(e){ console.error('saveState error', e); }
+}
+
+/* ---------- UI render ---------- */
+function renderVisibleBanks(){ visibleBanksContainer.innerHTML = ''; const banks = state.visibleBanks.slice(0,5); banks.forEach(b=>{ const card=document.createElement('div'); card.className='bankCard'; card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div style="font-weight:700">${b}</div><div style="font-size:12px;color:var(--muted)">Banco</div></div><div class="dropzone" data-bank="${b}"></div>`; visibleBanksContainer.appendChild(card); }); const m = document.createElement('div'); m.className='bankCard maintenance'; m.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div style="font-weight:700">${maintenanceName}</div><div style="font-size:12px;color:var(--muted)">Manutenção</div></div><div class="dropzone" data-bank="${maintenanceName}"></div>`; visibleBanksContainer.appendChild(m); attachDropEvents(); renderAllPlaced(); }
+
+function renderMachinesPool(){ document.querySelectorAll('.machine').forEach(el=>{ const id = el.dataset.id; const pos = state.positions[id] || 'POOL'; el.style.display = (pos==='POOL') ? 'flex' : 'none'; }); }
+
+function renderAllPlaced(){ document.querySelectorAll('.dropzone').forEach(z=> z.innerHTML=''); Object.keys(state.positions).forEach(id=>{ const bank = state.positions[id]; if(bank && bank!=='POOL'){ const dz = document.querySelector(`.dropzone[data-bank="${bank}"]`); if(dz){ const source = document.querySelector(`.machine[data-id="${id}"]`); const placed = document.createElement('div'); placed.className='placed'; placed.dataset.id = id; const ico = source && source.querySelector('.ico') ? source.querySelector('.ico').cloneNode(true) : document.createElement('div'); const title = document.createElement('div'); title.className='title'; title.textContent = id; placed.appendChild(ico); placed.appendChild(title); placed.draggable = true; placed.addEventListener('dragstart', placedDragStart); dz.appendChild(placed); } } }); renderMachinesPool(); }
+
+/* ---------- drag & drop logic ---------- */
+function attachDragSources(){ document.querySelectorAll('.machine').forEach(el=>{ el.addEventListener('dragstart', e=>{ e.dataTransfer.setData('text/plain', el.dataset.id); }); }); }
+function placedDragStart(e){ e.dataTransfer.setData('text/plain', e.currentTarget.dataset.id); }
+function attachDropEvents(){ document.querySelectorAll('.dropzone').forEach(dz=>{ dz.ondragover = e=>{ e.preventDefault(); dz.classList.add('dragover'); }; dz.ondragleave = ()=> dz.classList.remove('dragover'); dz.ondrop = e=>{ e.preventDefault(); dz.classList.remove('dragover'); const id = e.dataTransfer.getData('text/plain'); if(!id) return; state.positions[id] = dz.dataset.bank; saveState(); renderAllPlaced(); }; }); const pool = document.querySelector('.machines'); pool.ondragover = e=>{ e.preventDefault(); pool.classList.add('dragover'); }; pool.ondragleave = ()=> pool.classList.remove('dragover'); pool.ondrop = e=>{ e.preventDefault(); pool.classList.remove('dragover'); const id = e.dataTransfer.getData('text/plain'); if(!id) return; state.positions[id] = 'POOL'; saveState(); renderAllPlaced(); }; }
+
+/* ---------- bank picker actions ---------- */
+applyBanks.addEventListener('click', ()=>{ const selected = Array.from(bankPicker.selectedOptions).map(o=>o.value); if(selected.length===0){ alert('Selecione até 5 bancos.'); return; } if(selected.length>5){ alert('Escolha no máximo 5 bancos'); return; } state.visibleBanks = selected.slice(0,5); ensureBoardRows(); saveState(); renderVisibleBanks(); renderBoard(); });
+showAll.addEventListener('click', ()=>{ state.visibleBanks = allBanks.slice(0,5); ensureBoardRows(); saveState(); renderVisibleBanks(); renderBoard(); });
+
+/* ---------- board logic ---------- */
+function ensureBoardRows(){ state.board = state.board || {}; state.boardPrevisto = state.boardPrevisto || {}; const rows = state.visibleBanks.slice(0,5); rows.forEach(b=>{ if(!state.board[b]) state.board[b] = Array(7).fill(0); if(state.boardPrevisto[b]===undefined) state.boardPrevisto[b] = 0; }); Object.keys(state.board).forEach(k=>{ if(!rows.includes(k)){ delete state.board[k]; delete state.boardPrevisto[k]; } }); }
+
+function renderBoard(){ ensureBoardRows(); boardBody.innerHTML=''; const rows = Object.keys(state.board); rows.forEach(bank=>{ const tr = document.createElement('tr'); const tdBank = document.createElement('td'); tdBank.textContent = bank; tr.appendChild(tdBank); const tdPrev = document.createElement('td'); const inpPrev = document.createElement('input'); inpPrev.type = 'number'; inpPrev.min = '0'; inpPrev.value = state.boardPrevisto[bank] || 0; inpPrev.style.width = '80px'; inpPrev.addEventListener('change', e=>{ state.boardPrevisto[bank] = Number(e.target.value)||0; computeBoardTotals(); saveState(); lastAction('Editar previsto ' + bank); }); tdPrev.appendChild(inpPrev); tr.appendChild(tdPrev); let rowSum = 0; for(let c=0;c<7;c++){ const td = document.createElement('td'); const input = document.createElement('input'); input[type='number']; input.min='0'; input.value = state.board[bank][c] || 0; input.addEventListener('change', e=>{ state.board[bank][c] = Number(e.target.value)||0; computeBoardTotals(); saveState(); lastAction('Edit ' + bank + ' CB' + (c+1)); }); input.addEventListener('dblclick', ()=>{ state.board[bank][c] = (Number(state.board[bank][c])||0) + 1; input.value = state.board[bank][c]; computeBoardTotals(); saveState(); lastAction('++ ' + bank + ' CB' + (c+1)); }); td.appendChild(input); tr.appendChild(td); rowSum += Number(input.value)||0; } const tdTotal = document.createElement('td'); tdTotal.className='small'; tdTotal.textContent = rowSum; tr.appendChild(tdTotal); const tdPct = document.createElement('td'); tdPct.className='small'; tdPct.textContent = '0%'; tr.appendChild(tdPct); const tdFalta = document.createElement('td'); tdFalta.className='small'; tdFalta.textContent = (Number(state.boardPrevisto[bank]||0) - rowSum); tr.appendChild(tdFalta); const tdClear = document.createElement('td'); const btnClear = document.createElement('button'); btnClear.textContent = 'Limpar Linha'; btnClear.className = 'smallBtn'; btnClear.addEventListener('click', ()=>{ state.board[bank] = Array(7).fill(0); state.boardPrevisto[bank] = 0; saveState(); renderBoard(); lastAction('Limpar linha ' + bank); }); tdClear.appendChild(btnClear); tr.appendChild(tdClear); boardBody.appendChild(tr); }); for(let i=0;i<7;i++){ headerElems[i].textContent = state.cbHeaders[i] || ('CB' + (i+1)); cbHeadersInputs[i].value = state.cbHeaders[i]; } computeBoardTotals(); }
+
+function computeBoardTotals(){ let total = 0; const rows = Object.keys(state.board); rows.forEach((bank,bi)=>{ const row = state.board[bank]; const sum = row.reduce((a,b)=>a+Number(b),0); const totalCell = boardBody.children[bi].children[9]; if(totalCell) totalCell.textContent = sum; total += sum; const previsto = Number(state.boardPrevisto[bank] || 0); const faltaCell = boardBody.children[bi].children[11]; if(faltaCell) faltaCell.textContent = (previsto - sum); }); rows.forEach((bank,bi)=>{ const sum = state.board[bank].reduce((a,b)=>a+Number(b),0); const previsto = Number(state.boardPrevisto[bank] || 0); const pct = (previsto>0)? Math.round((sum/previsto)*10000)/100 : 0; const pctCell = boardBody.children[bi].children[10]; if(pctCell) pctCell.textContent = pct + '%'; }); boardTotalEl.textContent = total; updateRelatorio(); }
+
+cbHeadersInputs.forEach((inp, idx)=>{ inp.addEventListener('change', ()=>{ state.cbHeaders[idx] = inp.value || ('CB-'+(idx+1)); saveState(); renderBoard(); lastAction('Editar header ' + idx); }); });
+
+clearBoardBtn.addEventListener('click', ()=>{ if(!confirm('Limpar todo o quadro de gestão?')) return; Object.keys(state.board).forEach(b=> state.board[b] = Array(7).fill(0)); Object.keys(state.boardPrevisto).forEach(b=> state.boardPrevisto[b] = 0); saveState(); renderBoard(); lastAction('Limpar quadro'); });
+saveBoardBtn.addEventListener('click', ()=>{ saveState(); lastAction('Salvar quadro'); });
+
+function lastAction(txt){ lastActionEl.textContent = txt; setTimeout(()=>{ lastActionEl.textContent = '—'; },4000); }
+
+function getViagCB001(){ let viag = 0; Object.keys(state.board).forEach(b=>{ viag += Number(state.board[b][0] || 0); }); return viag; }
+function getTotalViagens(){ let total=0; Object.keys(state.board).forEach(b=>{ total += state.board[b].reduce((a,c)=>a+Number(c||0),0); }); return total; }
+function updateRelatorio(){ const viagCB001 = getViagCB001(); const total = getTotalViagens(); const mediaCB001 = Number(state.mediaCB001)||0; const mediaGeral = Number(state.mediaGeral)||0; const qPesagens = Number(state.qPesagens)||0; const massa = (viagCB001 * mediaCB001) + ((total - viagCB001) * mediaGeral); massaMovEl.textContent = massa.toFixed(2); let denom = (total - viagCB001); let perc = 0; if(denom>0){ perc = (qPesagens / denom) * 100; } percPesEl.textContent = (isFinite(perc) ? Math.round(perc*100)/100 : 0) + '%'; }
+
+[mediaCB001Inp, mediaGeralInp, qPesagensInp].forEach(inp=> inp.addEventListener('change', ()=>{ state.mediaCB001 = Number(mediaCB001Inp.value)||0; state.mediaGeral = Number(mediaGeralInp.value)||0; state.qPesagens = Number(qPesagensInp.value)||0; saveState(); updateRelatorio(); lastAction('Atualizar médias/pesagens'); }));
+
+function openModal(){ const labels = []; const values = []; Object.keys(state.board).forEach(b=>{ labels.push(b); values.push(state.board[b].reduce((a,c)=>a+Number(c||0),0)); }); const ctx = document.getElementById('pieChart').getContext('2d'); if(pieChart) pieChart.destroy(); pieChart = new Chart(ctx,{ type:'pie', data:{ labels:labels, datasets:[{ data: values }] }, options:{ responsive:true, plugins:{ legend:{ position:'right' } } } }); modal.style.display = 'flex'; }
+btnGerarGraf.addEventListener('click', ()=>{ openModal(); lastAction('Abrir gráfico'); }); closeModal.addEventListener('click', ()=>{ modal.style.display = 'none'; });
+
+(function(){ const container = document.getElementById('btnGerarGraf').parentElement; const btn = document.createElement('button'); btn.textContent = 'Gerar Relatório Completo'; btn.className = 'smallBtn'; btn.style.marginLeft = '4px'; btn.onclick = gerarRelatorioCompleto; container.appendChild(btn); })();
+
+function gerarRelatorioCompleto(){ const div = document.getElementById('conteudoRelatorio'); let html = '<table class="boardTable" style="background:#173055;border-radius:8px">'; html += '<tr><th>Banco</th><th>Realizado</th><th>Previsto</th><th>%</th><th>Falta</th></tr>'; Object.keys(state.board).forEach(bank=>{ const real = state.board[bank].reduce((a,c)=>a+Number(c||0),0); const previsto = state.boardPrevisto && state.boardPrevisto[bank] ? Number(state.boardPrevisto[bank]) : 0; const pct = previsto>0 ? Math.round((real/previsto)*10000)/100 : 0; const falta = previsto - real; html += `<tr><td>${bank}</td><td>${real}</td><td>${previsto}</td><td>${pct}%</td><td>${falta}</td></tr>`; }); html += '</table>'; html += `<div style='margin-top:10px;background:#fff59d;padding:10px;border-radius:6px;color:#081226'><div><b>Massa Movimentada:</b> ${massaMovEl.textContent}</div><div><b>Percentual de Pesagens:</b> ${percPesEl.textContent}</div></div>`; div.innerHTML = html; modalRel.style.display = 'flex'; }
+closeRel.addEventListener('click', ()=>{ modalRel.style.display = 'none'; });
+
+document.addEventListener('click',(e)=>{ const placed = e.target.closest('.placed'); if(placed){ if(confirm('Enviar ' + placed.dataset.id + ' de volta ao Painel de Máquinas?')){ state.positions[placed.dataset.id] = 'POOL'; saveState(); renderAllPlaced(); lastAction('Devolvido ' + placed.dataset.id); } } });
+
+bankPicker.addEventListener('change', ()=>{ const selected = Array.from(bankPicker.selectedOptions); if(selected.length>5){ alert('Máx 5 bancos. A seleção adicional será desmarcada.'); selected[selected.length-1].selected = false; } });
+
+function startup(){ loadState(); Array.from(bankPicker.options).forEach(opt=> opt.selected = state.visibleBanks.includes(opt.value)); renderVisibleBanks(); attachDragSources(); renderAllPlaced(); renderBoard(); updateRelatorio(); }
+startup();
+
+/* ---------- Sistema de Versões ---------- */
+const listaVersoes = document.getElementById('listaVersoes');
+const btnSalvarVersao = document.getElementById('btnSalvarVersao');
+const btnCarregarVersao = document.getElementById('btnCarregarVersao');
+
+function loadVersionList(){ listaVersoes.innerHTML=''; const all = JSON.parse(localStorage.getItem('alloc_versions')||'[]'); all.forEach(v=>{ const opt=document.createElement('option'); opt.value=v.timestamp; opt.textContent=v.name; listaVersoes.appendChild(opt); }); }
+
+btnSalvarVersao.onclick = ()=>{
+  const nome = prompt('Nome da versão:');
+  if(!nome) return;
+  const all = JSON.parse(localStorage.getItem('alloc_versions')||'[]');
+  all.push({ name:nome, timestamp:Date.now(), data: JSON.stringify(state) });
+  localStorage.setItem('alloc_versions', JSON.stringify(all));
+  loadVersionList();
+  alert('Versão salva!');
+};
+
+btnCarregarVersao.onclick = ()=>{
+  const sel = listaVersoes.value;
+  if(!sel){ alert('Selecione uma versão.'); return; }
+  const all = JSON.parse(localStorage.getItem('alloc_versions')||'[]');
+  const found = all.find(v=>String(v.timestamp)===String(sel));
+  if(!found){ alert('Erro: versão não encontrada.'); return; }
+  state = Object.assign({}, state, JSON.parse(found.data));
+  saveState();
+  startup();
+  alert('Versão carregada!');
+};
+
+loadVersionList();
+
+window.addEventListener('beforeunload', ()=> saveState());
+</script>
+</body>
+</html>
+
